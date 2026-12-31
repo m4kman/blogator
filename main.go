@@ -1,14 +1,20 @@
 package main
 
 import (
+	"database/sql"
 	"fmt"
 	"os"
+	"slices"
 
 	"github.com/m4kman/blogator/internal/config"
+	"github.com/m4kman/blogator/internal/database"
+
+	_ "github.com/lib/pq"
 )
 
 type state struct {
 	config *config.Config
+	db     *database.Queries
 }
 
 func main() {
@@ -17,8 +23,17 @@ func main() {
 		fmt.Println(err)
 	}
 
+	db, err := sql.Open("postgres", cfg.DBURL)
+	if err != nil {
+		fmt.Errorf("error connecting to database. error: %w", err)
+		os.Exit(1)
+	}
+
+	dbQuery := database.New(db)
+
 	s := state{
 		config: &cfg,
+		db:     dbQuery,
 	}
 
 	handlers := make(map[string]func(*state, command) error)
@@ -27,19 +42,35 @@ func main() {
 		handlers: handlers,
 	}
 
-	cmds.register("login", handleLogin)
+	allCmds := getCommands()
 
 	args := os.Args
 
 	if len(args) < 2 {
-		fmt.Println("not enough arguments provided.")
+		fmt.Println("Not enough arguments provided.")
 		os.Exit(1)
 	}
 
-	cmdName := args[:2][1]
+	var isValidCommand bool
+
+	for cmdName, cb := range allCmds {
+
+		if !isValidCommand {
+			isValidCommand = slices.Contains(args, cmdName)
+		}
+
+		cmds.register(cmdName, cb)
+	}
+
+	if !isValidCommand {
+		fmt.Println("Incorrect command provided.")
+		os.Exit(1)
+	}
+
+	userCmdName := args[:2][1]
 
 	cmd := command{
-		name: cmdName,
+		name: userCmdName,
 		args: args[2:],
 	}
 

@@ -21,3 +21,14 @@ func (c *commands) run(s *state, cmd command) error {
 func (c *commands) register(name string, f func(*state, command) error) {
 	c.handlers[name] = f
 }
+
+func getCommands() map[string]func(*state, command) error {
+	cmds := map[string]func(*state, command) error{
+		"login":    handleLogin,
+		"register": handleRegister,
+		"reset":    handleReset,
+		"users":    handleUsers,
+	}
+
+	return cmds
+}
