@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"strconv"
 	"time"
 
 	"github.com/google/uuid"
@@ -14,11 +15,13 @@ func handleAddFeed(s *state, cmd command, user database.User) error {
 		return fmt.Errorf("not enough arguments. usage: addfeed NAME URL")
 	}
 
+	now := time.Now().UTC()
+
 	feedParams := database.CreateFeedParams{
 		Name:      cmd.args[0],
 		Url:       cmd.args[1],
-		UpdatedAt: time.Now(),
-		CreatedAt: time.Now(),
+		UpdatedAt: now,
+		CreatedAt: now,
 		UserID:    user.ID,
 		ID:        uuid.New(),
 	}
@@ -28,10 +31,12 @@ func handleAddFeed(s *state, cmd command, user database.User) error {
 		return err
 	}
 
+	now = time.Now().UTC()
+
 	ffParams := database.CreateFeedFollowParams{
 		ID:        uuid.New(),
-		CreatedAt: time.Now(),
-		UpdatedAt: time.Now(),
+		CreatedAt: now,
+		UpdatedAt: now,
 		UserID:    user.ID,
 		FeedID:    feed.ID,
 	}
@@ -73,10 +78,12 @@ func handleFollow(s *state, cmd command, user database.User) error {
 		return err
 	}
 
+	now := time.Now().UTC()
+
 	ffParams := database.CreateFeedFollowParams{
 		ID:        uuid.New(),
-		CreatedAt: time.Now(),
-		UpdatedAt: time.Now(),
+		CreatedAt: now,
+		UpdatedAt: now,
 		UserID:    user.ID,
 		FeedID:    feed.ID,
 	}
@@ -122,6 +129,52 @@ func handleUnfollow(s *state, cmd command, user database.User) error {
 	err = s.db.DeleteFeedFollow(context.Background(), deleteParams)
 	if err != nil {
 		return err
+	}
+
+	return nil
+}
+
+func handleAgg(s *state, cmd command) error {
+	if len(cmd.args) < 1 {
+		return fmt.Errorf("not enough arguments. usage: agg DURATION")
+	}
+
+	duration, err := time.ParseDuration(cmd.args[0])
+	if err != nil {
+		return err
+	}
+
+	ticker := time.NewTicker(duration)
+
+	fmt.Printf("Collecting feeds every %v\n", duration)
+
+	for ; ; <-ticker.C {
+		scrapeFeeds(s)
+	}
+}
+
+func handleBrowse(s *state, cmd command, user database.User) error {
+	limit := 2
+	if len(cmd.args) > 0 {
+		if num, err := strconv.Atoi(cmd.args[0]); err != nil || num < 1 {
+			return fmt.Errorf("not a valid number")
+		} else {
+			limit = num
+		}
+	}
+
+	postsForUserParams := database.GetPostsForUserParams{
+		UserID: user.ID,
+		Limit:  int32(limit),
+	}
+
+	posts, err := s.db.GetPostsForUser(context.Background(), postsForUserParams)
+	if err != nil {
+		return err
+	}
+
+	for _, post := range posts {
+		fmt.Println(post.Title)
 	}
 
 	return nil

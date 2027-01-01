@@ -1,10 +1,5 @@
 package main
 
-import (
-	"context"
-	"fmt"
-)
-
 type command struct {
 	name string
 	args []string
@@ -39,18 +34,8 @@ func getCommands() map[string]func(*state, command) error {
 		"follow":    middleware(handleFollow),
 		"following": middleware(handleFollowing),
 		"unfollow":  middleware(handleUnfollow),
+		"browse":    middleware(handleBrowse),
 	}
 
 	return cmds
-}
-
-func handleAgg(s *state, cmd command) error {
-	feed, err := fetchFeed(context.Background(), "https://www.wagslane.dev/index.xml")
-	if err != nil {
-		return err
-	}
-
-	fmt.Println(feed)
-
-	return nil
 }

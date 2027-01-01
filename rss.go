@@ -2,10 +2,17 @@ package main
 
 import (
 	"context"
+	"database/sql"
 	"encoding/xml"
+	"fmt"
 	"html"
 	"io"
 	"net/http"
+	"os"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/m4kman/blogator/internal/database"
 )
 
 type RSSFeed struct {
@@ -65,4 +72,71 @@ func sanitizeRSSItems(items []RSSItem) {
 		items[i].Title = html.UnescapeString(item.Title)
 		items[i].Description = html.UnescapeString(item.Description)
 	}
+}
+
+func scrapeFeeds(s *state) {
+	feed, err := s.db.GetNextFeedToFetch(context.Background())
+	if err != nil {
+		fmt.Println("no more feeds to fetch. exiting..")
+		os.Exit(1)
+	}
+
+	now := time.Now().UTC()
+
+	sqlNullTime := sql.NullTime{
+		Valid: true,
+		Time:  now,
+	}
+
+	feedFetchedParams := database.MarkFeedFetchedParams{
+		LastFetchedAt: sqlNullTime,
+		UpdatedAt:     now,
+		ID:            feed.ID,
+	}
+
+	err = s.db.MarkFeedFetched(context.Background(), feedFetchedParams)
+	if err != nil {
+		fmt.Println("failed to mark feed fetched. exiting..")
+		os.Exit(1)
+	}
+
+	feedData, err := fetchFeed(context.Background(), feed.Url)
+	if err != nil {
+		fmt.Println("failed to fetch feed")
+	}
+
+	for _, f := range feedData.Channel.Item {
+		now := time.Now().UTC()
+		postParams := database.CreatePostParams{
+			ID:          uuid.New(),
+			CreatedAt:   now,
+			UpdatedAt:   now,
+			PublishedAt: parsePublishedAt(f.PubDate),
+			Url:         f.Link,
+			Title:       f.Title,
+			Description: f.Description,
+			FeedID:      feed.ID,
+		}
+
+		err = s.db.CreatePost(context.Background(), postParams)
+		if err != nil {
+			fmt.Errorf("error saving post. error: %w", err)
+		}
+	}
+}
+
+func parsePublishedAt(s string) sql.NullTime {
+	layouts := []string{
+		"Mon, 2 Jan 2006 15:04:05 -0700",
+		"Mon, 2 Jan 2006 15:04:05 MST",
+	}
+
+	for _, layout := range layouts {
+		t, err := time.Parse(layout, s)
+		if err == nil {
+			return sql.NullTime{Time: t.UTC(), Valid: true}
+		}
+	}
+
+	return sql.NullTime{}
 }
