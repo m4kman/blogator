@@ -1,5 +1,10 @@
 package main
 
+import (
+	"context"
+	"fmt"
+)
+
 type command struct {
 	name string
 	args []string
@@ -24,11 +29,27 @@ func (c *commands) register(name string, f func(*state, command) error) {
 
 func getCommands() map[string]func(*state, command) error {
 	cmds := map[string]func(*state, command) error{
-		"login":    handleLogin,
-		"register": handleRegister,
-		"reset":    handleReset,
-		"users":    handleUsers,
+		"login":     handleLogin,
+		"register":  handleRegister,
+		"reset":     handleReset,
+		"users":     handleUsers,
+		"agg":       handleAgg,
+		"addfeed":   handleAddFeed,
+		"feeds":     handleFeeds,
+		"follow":    handleFollow,
+		"following": handleFollowing,
 	}
 
 	return cmds
+}
+
+func handleAgg(s *state, cmd command) error {
+	feed, err := fetchFeed(context.Background(), "https://www.wagslane.dev/index.xml")
+	if err != nil {
+		return err
+	}
+
+	fmt.Println(feed)
+
+	return nil
 }
