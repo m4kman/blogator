@@ -34,10 +34,11 @@ func getCommands() map[string]func(*state, command) error {
 		"reset":     handleReset,
 		"users":     handleUsers,
 		"agg":       handleAgg,
-		"addfeed":   handleAddFeed,
+		"addfeed":   middleware(handleAddFeed),
 		"feeds":     handleFeeds,
-		"follow":    handleFollow,
-		"following": handleFollowing,
+		"follow":    middleware(handleFollow),
+		"following": middleware(handleFollowing),
+		"unfollow":  middleware(handleUnfollow),
 	}
 
 	return cmds
